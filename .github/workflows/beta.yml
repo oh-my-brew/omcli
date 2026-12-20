@@ -167,23 +167,35 @@ jobs:
           ref: ddeb36362b5336f33ca94788884d78d1847ce7c2
           path: .release-automation
           persist-credentials: false
+      - name: Prepare isolated Beta artifact directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_directory="$RUNNER_TEMP/omcli-beta-artifact"
+          mkdir -p "$artifact_directory"
+          echo "RELEASE_DIRECTORY=$artifact_directory" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: candidate-${{ github.run_id }}
-          path: dist
+          path: ${{ runner.temp }}/omcli-beta-artifact
       - name: Publish installable Beta without waiting for quality jobs
         run: python3 .release-automation/scripts/fast_release.py beta
       - name: Associate staging Sentry release
         if: ${{ env.SENTRY_AUTH_TOKEN != '' }}
-        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3
-        with:
-          release: omcli@${{ needs.prepare.outputs.version }}
-          projects: omcli
-          environment: staging
-          set_commits: auto
-          finalize: true
-          ignore_missing: true
-          ignore_empty: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="omcli@${{ needs.prepare.outputs.version }}"
+          npm install --global --no-fund --no-audit @sentry/cli@2.58.6
+          if ! sentry-cli releases info "$release" --org "$SENTRY_ORG" --project omcli >/dev/null 2>&1; then
+            sentry-cli releases new "$release" --org "$SENTRY_ORG" --project omcli
+          fi
+          sentry-cli releases set-commits "$release" \
+            --org "$SENTRY_ORG" --project omcli --auto --ignore-missing
+          sentry-cli releases finalize "$release" \
+            --org "$SENTRY_ORG" --project omcli
+          sentry-cli deploys new --org "$SENTRY_ORG" --project omcli \
+            --release "$release" --env staging --name omcli-staging
 
   promote:
     needs: [prepare, test, security, beta]
@@ -217,12 +229,17 @@ jobs:
         run: python3 .release-automation/scripts/fast_release.py promote
       - name: Record production Sentry release
         if: ${{ env.SENTRY_AUTH_TOKEN != '' }}
-        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3
-        with:
-          release: omcli@${{ needs.prepare.outputs.version }}
-          projects: omcli
-          environment: production
-          set_commits: auto
-          finalize: true
-          ignore_missing: true
-          ignore_empty: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="omcli@${{ needs.prepare.outputs.version }}"
+          npm install --global --no-fund --no-audit @sentry/cli@2.58.6
+          if ! sentry-cli releases info "$release" --org "$SENTRY_ORG" --project omcli >/dev/null 2>&1; then
+            sentry-cli releases new "$release" --org "$SENTRY_ORG" --project omcli
+          fi
+          sentry-cli releases set-commits "$release" \
+            --org "$SENTRY_ORG" --project omcli --auto --ignore-missing
+          sentry-cli releases finalize "$release" \
+            --org "$SENTRY_ORG" --project omcli
+          sentry-cli deploys new --org "$SENTRY_ORG" --project omcli \
+            --release "$release" --env production --name omcli-production
