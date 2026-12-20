@@ -6,7 +6,7 @@ build: build-cli build-lockscreen build-sidecar
 
 build-cli:
 	mkdir -p bin
-	cat src/core.sh src/commands/lockscreen.sh src/commands/sidecar.sh \
+	cat src/sentry.sh src/core.sh src/commands/lockscreen.sh src/commands/sidecar.sh \
 		src/commands/ncdu.sh src/commands/iphone.sh \
 		src/commands/codex.sh src/commands/update.sh src/main.sh | \
 		sed 's/@VERSION@/$(VERSION)/g' > bin/omcli

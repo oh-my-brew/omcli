@@ -7,6 +7,18 @@ permissions:
   contents: read
 
 jobs:
+  posix-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Build portable CLI and run shell checks
+        run: |
+          set -eu
+          make build-cli
+          sh -n src/sentry.sh src/core.sh src/commands/*.sh src/main.sh bin/omcli
+          OMCLI_PORTABLE_ONLY=1 sh tests/test.sh
+          git diff --check
+
   test:
     runs-on: macos-26
     steps:
