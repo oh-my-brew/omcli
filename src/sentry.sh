@@ -146,7 +146,9 @@ omcli_sentry_send() {
 
 omcli_sentry_capture_failure() {
   OMCLI_SENTRY_LAST_EVENT_ID=''
+  OMCLI_SENTRY_SEND_STATUS=''
   export OMCLI_SENTRY_LAST_EVENT_ID
+  export OMCLI_SENTRY_SEND_STATUS
   omcli_sentry_message="${2:-}"
   omcli_sentry_should_capture "${1:-unknown}" "$omcli_sentry_message" || return 0
   omcli_sentry_endpoint="$(omcli_sentry_dsn_endpoint 2>/dev/null || true)"
@@ -171,5 +173,10 @@ EOF
     "$(/bin/date -u +%Y-%m-%dT%H:%M:%SZ)" "$omcli_sentry_payload_length" "$omcli_sentry_payload")"
   OMCLI_SENTRY_LAST_EVENT_ID="$omcli_sentry_event"
   export OMCLI_SENTRY_LAST_EVENT_ID
-  omcli_sentry_send "$omcli_sentry_endpoint" "$omcli_sentry_envelope" || :
+  if omcli_sentry_send "$omcli_sentry_endpoint" "$omcli_sentry_envelope"; then
+    OMCLI_SENTRY_SEND_STATUS=success
+  else
+    OMCLI_SENTRY_SEND_STATUS=failure
+  fi
+  export OMCLI_SENTRY_SEND_STATUS
 }
