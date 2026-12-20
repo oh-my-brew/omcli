@@ -42,9 +42,10 @@ omcli_sentry_redact() {
     ')"
   fi
   omcli_sentry_redacted="$(printf '%s' "$omcli_sentry_redacted" | /usr/bin/sed -E \
-    -e 's/((token|password|passwd|secret|authorization|api[_-]?key|dsn|path)[=:])[^[:space:]]+/\1[REDACTED]/Ig' \
-    -e 's/(--?(token|password|passwd|secret|authorization|api[_-]?key|dsn|path))[[:space:]]+[^[:space:]]+/\1 [REDACTED]/Ig' \
-    -e 's/(^|[[:space:]=])\/[^[:space:]]*/\1[REDACTED]/g')"
+    -e 's#https?://[^[:space:]]+#[REDACTED_URL]#Ig' \
+    -e 's#(^|[[:space:]?&])(token|password|passwd|secret|authorization|api[_-]?key|dsn|path)[[:space:]]*[:=][^[:space:]]+#\1\2=[REDACTED]#Ig' \
+    -e 's#(^|[[:space:]])(--?(token|password|passwd|secret|authorization|api[_-]?key|dsn))[[:space:]]+[^[:space:]]+#\1\2 [REDACTED]#Ig' \
+    -e 's#(^|[[:space:](=?&])/([^[:space:]])+#\1[REDACTED_PATH]#g')"
   printf '%s' "$omcli_sentry_redacted"
 }
 
@@ -59,6 +60,19 @@ omcli_sentry_sampled() {
   }'
 }
 
+omcli_sentry_expected_user_error() {
+  case "${1:-}" in
+    help*|unknown\ *|*"does not accept arguments"|*"accepts at most"*|\
+    *"expects "*|*"unknown option"*|*"unknown command"*|*"invalid "*|\
+    *"must be a positive integer"|*"scan target is not a directory"*|\
+    *"scan target is not readable"*|*"not a snapshot file or directory"*|\
+    *"snapshot is not a file"*|*"no managed ncdu snapshots found")
+      return 0
+      ;;
+  esac
+  return 1
+}
+
 omcli_sentry_should_capture() {
   [ "${OMCLI_SENTRY_DISABLED:-0}" != 1 ] || return 1
   [ -n "${SENTRY_DSN:-}" ] || return 1
@@ -67,13 +81,9 @@ omcli_sentry_should_capture() {
   # Argument/usage failures are expected user feedback, not actionable
   # production errors. Set OMCLI_SENTRY_CAPTURE_USER_ERRORS=1 to intentionally
   # include one when diagnosing a CLI invocation.
-  if [ "${OMCLI_SENTRY_CAPTURE_USER_ERRORS:-0}" != 1 ]; then
-    case "${2:-}" in
-      unknown\ *|*"does not accept arguments"|*"accepts at most"|\
-      *"unknown option"*|*"unknown command"*|*"invalid "*|*"usage"*)
-        return 1
-        ;;
-    esac
+  if [ "${OMCLI_SENTRY_CAPTURE_USER_ERRORS:-0}" != 1 ] &&
+     omcli_sentry_expected_user_error "${2:-}"; then
+    return 1
   fi
 
   # Some commands use a non-zero status for a normal, read-only result. Keep
@@ -98,20 +108,33 @@ omcli_sentry_dsn_endpoint() {
   [ "$omcli_sentry_public_key" != "$omcli_sentry_dsn_rest" ] || return 1
   omcli_sentry_host_path="${omcli_sentry_dsn_rest#*@}"
   omcli_sentry_host="${omcli_sentry_host_path%%/*}"
-  omcli_sentry_project="${omcli_sentry_host_path#*/}"
-  omcli_sentry_project="${omcli_sentry_project%%/*}"
+  omcli_sentry_path="${omcli_sentry_host_path#*/}"
+  case "$omcli_sentry_path" in
+    */*)
+      omcli_sentry_prefix="${omcli_sentry_path%/*}"
+      omcli_sentry_project="${omcli_sentry_path##*/}"
+      omcli_sentry_api_path="/$omcli_sentry_prefix/api/$omcli_sentry_project/envelope/"
+      ;;
+    *)
+      omcli_sentry_project="$omcli_sentry_path"
+      omcli_sentry_api_path="/api/$omcli_sentry_project/envelope/"
+      ;;
+  esac
   [ -n "$omcli_sentry_host" ] || return 1
   [ -n "$omcli_sentry_project" ] || return 1
-  printf '%s://%s/api/%s/envelope/?sentry_version=7&sentry_key=%s&sentry_client=omcli%%2F%s\n' \
-    "$omcli_sentry_scheme" "$omcli_sentry_host" "$omcli_sentry_project" \
+  printf '%s://%s%s?sentry_version=7&sentry_key=%s&sentry_client=omcli%%2F%s\n' \
+    "$omcli_sentry_scheme" "$omcli_sentry_host" "$omcli_sentry_api_path" \
     "$omcli_sentry_public_key" "${OMCLI_VERSION:-unknown}"
 }
 
 omcli_sentry_event_id() {
   if [ -x /usr/bin/uuidgen ]; then
-    /usr/bin/uuidgen | /usr/bin/tr -d '\n-' | /usr/bin/tr '[:upper:]' '[:lower:]'
+    /usr/bin/uuidgen | /usr/bin/awk '{ gsub(/-/, ""); print tolower($0) }'
+  elif [ -r /dev/urandom ] && [ -x /usr/bin/od ]; then
+    /usr/bin/od -An -N16 -tx1 /dev/urandom | /usr/bin/tr -d ' \n' | /usr/bin/cut -c 1-32
   else
-    printf '%s-%s-%s' "$(/bin/date +%s)" "$$" "${RANDOM:-0}" | /usr/bin/shasum | /usr/bin/awk '{print substr($1, 1, 32)}'
+    printf '%s-%s-%s' "$(/bin/date +%s)" "$$" "${RANDOM:-0}" |
+      /usr/bin/shasum | /usr/bin/awk '{print substr($1, 1, 32)}'
   fi
 }
 
@@ -136,9 +159,10 @@ omcli_sentry_capture_failure() {
   omcli_sentry_environment="$(omcli_sentry_redact "${OMCLI_SENTRY_ENVIRONMENT:-${SENTRY_ENVIRONMENT:-production}}")"
   omcli_sentry_release="$(omcli_sentry_redact "${OMCLI_SENTRY_RELEASE:-${SENTRY_RELEASE:-omcli@${OMCLI_VERSION:-unknown}}}")"
   omcli_sentry_fingerprint="$(omcli_sentry_redact "${1:-unknown}")|$(omcli_sentry_redact "$omcli_sentry_message")"
+  omcli_sentry_handled="${4:-true}"
   omcli_sentry_timestamp="$(/bin/date +%s)"
   omcli_sentry_payload="$(cat <<EOF
-{"event_id":"$omcli_sentry_event","timestamp":$omcli_sentry_timestamp,"platform":"other","level":"error","logger":"omcli","release":"$(omcli_sentry_json_escape "$omcli_sentry_release")","environment":"$(omcli_sentry_json_escape "$omcli_sentry_environment")","message":{"formatted":"$(omcli_sentry_json_escape "$omcli_sentry_message")"},"exception":{"values":[{"type":"omcli.Error","value":"$(omcli_sentry_json_escape "$omcli_sentry_message")","mechanism":{"type":"omcli","handled":true}}]},"fingerprint":["omcli","$(omcli_sentry_json_escape "$omcli_sentry_fingerprint")"],"tags":{"command":"$(omcli_sentry_json_escape "$omcli_sentry_command")","exit_code":"$(omcli_sentry_json_escape "${3:-1}")"},"contexts":{"runtime":{"name":"macOS shell CLI","version":"$(omcli_sentry_json_escape "${OMCLI_VERSION:-unknown}")"}}}
+{"event_id":"$omcli_sentry_event","timestamp":$omcli_sentry_timestamp,"platform":"other","level":"error","logger":"omcli","release":"$(omcli_sentry_json_escape "$omcli_sentry_release")","environment":"$(omcli_sentry_json_escape "$omcli_sentry_environment")","message":{"formatted":"$(omcli_sentry_json_escape "$omcli_sentry_message")"},"exception":{"values":[{"type":"omcli.Error","value":"$(omcli_sentry_json_escape "$omcli_sentry_message")","mechanism":{"type":"omcli","handled":$omcli_sentry_handled}}]},"fingerprint":["omcli","$(omcli_sentry_json_escape "$omcli_sentry_fingerprint")"],"tags":{"command":"$(omcli_sentry_json_escape "$omcli_sentry_command")","exit_code":"$(omcli_sentry_json_escape "${3:-1}")"},"contexts":{"runtime":{"name":"macOS shell CLI","version":"$(omcli_sentry_json_escape "${OMCLI_VERSION:-unknown}")"}}}
 EOF
 )"
   omcli_sentry_payload_length="$(printf '%s' "$omcli_sentry_payload" | LC_ALL=C /usr/bin/wc -c | /usr/bin/tr -d ' ')"

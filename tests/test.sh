@@ -47,6 +47,7 @@ printf '%s\n' "$sentry_test_payload" | grep -F '"exception":{"values"' >/dev/nul
 printf '%s\n' "$sentry_test_payload" | grep -F '"type":"omcli.Error"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"timestamp":' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"fingerprint":["omcli"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"handled":true' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '[REDACTED]' >/dev/null
 if printf '%s\n' "$sentry_test_payload" | grep -F 'https://public@example.invalid/42' >/dev/null; then
   echo "Sentry payload leaked the DSN" >&2
@@ -68,7 +69,12 @@ fi
 
 OMCLI_SENTRY_LAST_EVENT_ID=''
 omcli_sentry_capture_failure iphone 'ssh --password hunter2 --path /tmp/private-file' 1
-printf '%s\n' "$sentry_test_payload" | grep -F '"message":{"formatted":"ssh --password [REDACTED] --path [REDACTED]"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"message":{"formatted":"ssh --password [REDACTED] --path [REDACTED_PATH]"' >/dev/null
+first_sentry_event_id="$OMCLI_SENTRY_LAST_EVENT_ID"
+omcli_sentry_capture_failure unknown-command 'path=/private/file?token=secret' 2 false
+printf '%s\n' "$sentry_test_payload" | grep -F '"handled":false' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '[REDACTED_PATH]' >/dev/null
+[ "$OMCLI_SENTRY_LAST_EVENT_ID" != "$first_sentry_event_id" ]
 
 OMCLI_SENTRY_SAMPLE_RATE='0'
 sentry_test_payload=''

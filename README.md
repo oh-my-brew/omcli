@@ -184,11 +184,18 @@ omcli 不配置任何远程上报。需要接入 Sentry 时，在进程环境中
 `SENTRY_ENVIRONMENT` 默认是 `production`，`SENTRY_RELEASE` 默认是
 `omcli@<版本>`，`OMCLI_SENTRY_SAMPLE_RATE` 默认是 `1.0`（仅对错误事件采样）。
 
-CLI 失败路径会发送脱敏后的错误事件：用户输入/帮助类错误默认过滤，家目录和
-常见 token、password、secret、authorization、api-key、dsn 值会替换为
-`[REDACTED]`。设置 `OMCLI_SENTRY_CAPTURE_USER_ERRORS=1` 只应在临时诊断时使用，
+CLI 失败路径会发送脱敏后的错误事件：用户输入/帮助类错误以及 `lockscreen status`
+等预期的非零结果默认过滤，家目录、路径和值中的 token、password、secret、
+authorization、api-key、dsn 会替换为 `[REDACTED]`。事件包含 `exception`、时间戳、
+environment、release 和稳定 fingerprint；Envelope 只在请求 URL 中使用 DSN 的公开 key，
+不会把完整 DSN 写入事件。设置 `OMCLI_SENTRY_CAPTURE_USER_ERRORS=1` 只应在临时诊断时使用，
 `OMCLI_SENTRY_DISABLED=1` 可强制关闭上报。网络发送是 best-effort，失败不会改变
-原命令的退出码；omcli 不采集事务、命令参数列表或文件内容。
+原命令的退出码；omcli 不采集事务、命令参数列表、环境变量值或文件内容。
+
+Shell CLI 没有 source map；源码关联通过事件中的 `release=omcli@<版本>` 完成，发布流程
+使用同一版本号制作不可变制品。没有 `SENTRY_DSN` 时完全关闭网络上报。Ubuntu CI 负责
+POSIX shell 构建、语法检查和测试，现有 macOS runner 负责 Apple Silicon 原生 helper 的
+完整构建。
 
 ## 许可证
 
