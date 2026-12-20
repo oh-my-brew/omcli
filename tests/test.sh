@@ -73,7 +73,7 @@ printf '%s\n' "$sentry_test_payload" | grep -F '"message":{"formatted":"ssh --pa
 first_sentry_event_id="$OMCLI_SENTRY_LAST_EVENT_ID"
 omcli_sentry_capture_failure unknown-command 'path=/private/file?token=secret' 2 false
 printf '%s\n' "$sentry_test_payload" | grep -F '"handled":false' >/dev/null
-printf '%s\n' "$sentry_test_payload" | grep -F '[REDACTED_PATH]' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F 'path=[REDACTED]' >/dev/null
 [ "$OMCLI_SENTRY_LAST_EVENT_ID" != "$first_sentry_event_id" ]
 
 OMCLI_SENTRY_SAMPLE_RATE='0'
@@ -101,6 +101,11 @@ help_output="$(omcli_main)"
 for command_name in lockscreen ncdu sidecar iphone codex update; do
   printf '%s\n' "$help_output" | grep -F "$command_name" >/dev/null
 done
+
+if [ "${OMCLI_PORTABLE_ONLY:-0}" = 1 ]; then
+  echo "portable tests passed"
+  exit 0
+fi
 
 # Native helpers are packaged beside the executable in both supported layouts:
 # Homebrew uses libexec, while user-level updates use bin.
