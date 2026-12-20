@@ -177,6 +177,19 @@ writer 进程。路由测试会替换外部执行边界。锁屏辅助程序只�
 `omcli update --reset` 删除用户级覆盖并恢复使用 Homebrew 版本。临时设置
 `OMCLI_USE_BUNDLED=1` 可对单次命令绕过用户级版本。更新目录只保留当前版本和前一个版本。
 
+## 可选错误上报
+
+omcli 不配置任何远程上报。需要接入 Sentry 时，在进程环境中安全注入
+`SENTRY_DSN`；不要把 DSN 写入仓库、shell 配置示例或日志。可选的
+`SENTRY_ENVIRONMENT` 默认是 `production`，`SENTRY_RELEASE` 默认是
+`omcli@<版本>`，`OMCLI_SENTRY_SAMPLE_RATE` 默认是 `1.0`（仅对错误事件采样）。
+
+CLI 失败路径会发送脱敏后的错误事件：用户输入/帮助类错误默认过滤，家目录和
+常见 token、password、secret、authorization、api-key、dsn 值会替换为
+`[REDACTED]`。设置 `OMCLI_SENTRY_CAPTURE_USER_ERRORS=1` 只应在临时诊断时使用，
+`OMCLI_SENTRY_DISABLED=1` 可强制关闭上报。网络发送是 best-effort，失败不会改变
+原命令的退出码；omcli 不采集事务、命令参数列表或文件内容。
+
 ## 许可证
 
 omcli 集成代码、iPhone USB 命令和 `codex` 使用 [MIT License](LICENSE)。随航 helper 基于

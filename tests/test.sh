@@ -6,7 +6,7 @@ REPOSITORY_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$REPOSITORY_DIR"
 
 # Only parse source and built scripts. The functional subcommands are never run.
-for source_file in src/core.sh src/commands/*.sh src/main.sh; do
+for source_file in src/sentry.sh src/core.sh src/commands/*.sh src/main.sh; do
   sh -n "$source_file"
 done
 sh -n bin/omcli
@@ -24,6 +24,49 @@ fi
 OMCLI_SOURCE_ONLY=1
 export OMCLI_SOURCE_ONLY
 . ./bin/omcli
+
+# Sentry transport tests use a mock sender and never contact the network. The
+# DSN below is intentionally non-routable test data, not a project credential.
+sentry_test_endpoint=''
+sentry_test_payload=''
+omcli_sentry_send() {
+  sentry_test_endpoint="$1"
+  sentry_test_payload="$2"
+}
+SENTRY_DSN='https://public@example.invalid/42'
+SENTRY_ENVIRONMENT='test'
+OMCLI_SENTRY_SAMPLE_RATE='1'
+OMCLI_SENTRY_CAPTURE_USER_ERRORS='1'
+export SENTRY_DSN SENTRY_ENVIRONMENT OMCLI_SENTRY_SAMPLE_RATE OMCLI_SENTRY_CAPTURE_USER_ERRORS
+omcli_sentry_init
+omcli_sentry_capture_failure lockscreen "token=secret path=$HOME/private" 3
+printf '%s\n' "$sentry_test_endpoint" | grep -F 'https://example.invalid/api/42/envelope/' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"environment":"test"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"release":"omcli@' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"exception":{"values"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"type":"omcli.Error"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '[REDACTED]' >/dev/null
+if printf '%s\n' "$sentry_test_payload" | grep -F 'token=secret' >/dev/null; then
+  echo "Sentry payload leaked a credential-shaped value" >&2
+  exit 1
+fi
+if printf '%s\n' "$sentry_test_payload" | grep -F "$HOME/private" >/dev/null; then
+  echo "Sentry payload leaked the home path" >&2
+  exit 1
+fi
+[ "${#OMCLI_SENTRY_LAST_EVENT_ID}" -eq 32 ]
+
+OMCLI_SENTRY_SAMPLE_RATE='0'
+sentry_test_payload=''
+omcli_sentry_capture_failure lockscreen 'sampled out' 3
+[ -z "$sentry_test_payload" ]
+
+OMCLI_SENTRY_SAMPLE_RATE='1'
+OMCLI_SENTRY_CAPTURE_USER_ERRORS='0'
+sentry_test_payload=''
+omcli_sentry_capture_failure help 'unknown command: typo' 2
+[ -z "$sentry_test_payload" ]
+unset SENTRY_DSN SENTRY_ENVIRONMENT OMCLI_SENTRY_SAMPLE_RATE OMCLI_SENTRY_CAPTURE_USER_ERRORS
 
 [ "$(omcli_main --version)" = "omcli $expected_version" ]
 help_output="$(omcli_main)"

@@ -31,6 +31,8 @@ EOF
 }
 
 omcli_fail() {
+  OMCLI_LAST_ERROR="$*"
+  export OMCLI_LAST_ERROR
   printf 'omcli: %s\n' "$*" >&2
   return 1
 }

@@ -21,6 +21,14 @@ omcli_main() {
 }
 
 if [ "${OMCLI_SOURCE_ONLY:-0}" != "1" ]; then
+  omcli_sentry_init
   omcli_maybe_delegate "$@"
+  omcli_invoked_command="${1:-help}"
   omcli_main "$@"
+  omcli_status=$?
+  if [ "$omcli_status" -ne 0 ]; then
+    omcli_sentry_capture_failure "$omcli_invoked_command" \
+      "${OMCLI_LAST_ERROR:-command failed with exit status $omcli_status}" "$omcli_status"
+  fi
+  exit "$omcli_status"
 fi
