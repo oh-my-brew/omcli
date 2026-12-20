@@ -45,7 +45,17 @@ printf '%s\n' "$sentry_test_payload" | grep -F '"environment":"test"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"release":"omcli@' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"exception":{"values"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"type":"omcli.Error"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"timestamp":' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"fingerprint":["omcli"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '[REDACTED]' >/dev/null
+if printf '%s\n' "$sentry_test_payload" | grep -F 'https://public@example.invalid/42' >/dev/null; then
+  echo "Sentry payload leaked the DSN" >&2
+  exit 1
+fi
+if printf '%s\n' "$sentry_test_payload" | grep -F '"dsn"' >/dev/null; then
+  echo "Sentry envelope leaked a DSN header" >&2
+  exit 1
+fi
 if printf '%s\n' "$sentry_test_payload" | grep -F 'token=secret' >/dev/null; then
   echo "Sentry payload leaked a credential-shaped value" >&2
   exit 1
@@ -55,6 +65,10 @@ if printf '%s\n' "$sentry_test_payload" | grep -F "$HOME/private" >/dev/null; th
   exit 1
 fi
 [ "${#OMCLI_SENTRY_LAST_EVENT_ID}" -eq 32 ]
+
+OMCLI_SENTRY_LAST_EVENT_ID=''
+omcli_sentry_capture_failure iphone 'ssh --password hunter2 --path /tmp/private-file' 1
+printf '%s\n' "$sentry_test_payload" | grep -F '"message":{"formatted":"ssh --password [REDACTED] --path [REDACTED]"' >/dev/null
 
 OMCLI_SENTRY_SAMPLE_RATE='0'
 sentry_test_payload=''
@@ -66,7 +80,15 @@ OMCLI_SENTRY_CAPTURE_USER_ERRORS='0'
 sentry_test_payload=''
 omcli_sentry_capture_failure help 'unknown command: typo' 2
 [ -z "$sentry_test_payload" ]
+sentry_test_payload=''
+omcli_sentry_capture_failure 'lockscreen status' 'unlocked' 1
+[ -z "$sentry_test_payload" ]
 unset SENTRY_DSN SENTRY_ENVIRONMENT OMCLI_SENTRY_SAMPLE_RATE OMCLI_SENTRY_CAPTURE_USER_ERRORS
+
+sentry_test_payload='unchanged'
+omcli_sentry_capture_failure lockscreen 'no DSN' 1
+[ "$sentry_test_payload" = 'unchanged' ]
+[ -z "$OMCLI_SENTRY_LAST_EVENT_ID" ]
 
 [ "$(omcli_main --version)" = "omcli $expected_version" ]
 help_output="$(omcli_main)"
