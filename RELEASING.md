@@ -30,4 +30,6 @@ Homebrew Cellar 保持只读；不得把构建包安装到本机 prefix 作为�
 
 记录 source/candidate/merged commit、对应 tree、PR、Actions run、Beta/正式标签和资产 SHA。
 验证 Beta 发布不依赖质量 job、质量失败不能发布正式版、旧候选不能发布、原制品同 SHA，
-以及重试不覆盖发布内容。自动化检查不等于锁屏、Sidecar 等真实功能已人工验证。
+以及重试不覆盖发布内容。配置 `SENTRY_AUTH_TOKEN` 时，Beta 还应在 Sentry 中看到
+`omcli@<版本>` 的候选提交关联和 `staging` deploy，正式提升后看到同一 release 的
+`production` deploy。自动化检查不等于锁屏、Sidecar 等真实功能已人工验证。

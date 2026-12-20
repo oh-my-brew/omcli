@@ -10,6 +10,7 @@ for source_file in src/sentry.sh src/core.sh src/commands/*.sh src/main.sh; do
   sh -n "$source_file"
 done
 sh -n bin/omcli
+sh -n scripts/sentry-smoke.sh
 
 expected_version="$(tr -d '\n' < VERSION)"
 printf '%s\n' "$expected_version" | grep -Eq '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[1-9][0-9]*$'
@@ -48,6 +49,10 @@ printf '%s\n' "$sentry_test_payload" | grep -F '"type":"omcli.Error"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"timestamp":' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"fingerprint":["omcli"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '"handled":true' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"platform":"other"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"command":"lockscreen"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"exit_code":"3"' >/dev/null
+printf '%s\n' "$sentry_test_payload" | grep -F '"contexts":{"runtime"' >/dev/null
 printf '%s\n' "$sentry_test_payload" | grep -F '[REDACTED]' >/dev/null
 if printf '%s\n' "$sentry_test_payload" | grep -F 'https://public@example.invalid/42' >/dev/null; then
   echo "Sentry payload leaked the DSN" >&2
@@ -66,6 +71,7 @@ if printf '%s\n' "$sentry_test_payload" | grep -F "$HOME/private" >/dev/null; th
   exit 1
 fi
 [ "${#OMCLI_SENTRY_LAST_EVENT_ID}" -eq 32 ]
+[ "$OMCLI_SENTRY_SEND_STATUS" = success ]
 
 OMCLI_SENTRY_LAST_EVENT_ID=''
 omcli_sentry_capture_failure iphone 'ssh --password hunter2 --path /tmp/private-file' 1
@@ -95,6 +101,7 @@ sentry_test_payload='unchanged'
 omcli_sentry_capture_failure lockscreen 'no DSN' 1
 [ "$sentry_test_payload" = 'unchanged' ]
 [ -z "$OMCLI_SENTRY_LAST_EVENT_ID" ]
+[ -z "$OMCLI_SENTRY_SEND_STATUS" ]
 
 [ "$(omcli_main --version)" = "omcli $expected_version" ]
 help_output="$(omcli_main)"

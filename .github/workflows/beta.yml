@@ -153,7 +153,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: assassinor
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.prepare.outputs.candidate }}
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: oh-my-infra/brew-ci
@@ -166,6 +173,17 @@ jobs:
           path: dist
       - name: Publish installable Beta without waiting for quality jobs
         run: python3 .release-automation/scripts/fast_release.py beta
+      - name: Associate staging Sentry release
+        if: ${{ env.SENTRY_AUTH_TOKEN != '' }}
+        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3
+        with:
+          release: omcli@${{ needs.prepare.outputs.version }}
+          projects: omcli
+          environment: staging
+          set_commits: auto
+          finalize: true
+          ignore_missing: true
+          ignore_empty: true
 
   promote:
     needs: [prepare, test, security, beta]
@@ -180,6 +198,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RELEASE_JSON: ${{ needs.prepare.outputs.metadata }}
       RELEASE_DIRECTORY: promoted
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: assassinor
     steps:
       - name: Check out trusted default branch and pinned signing identity
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -195,3 +215,14 @@ jobs:
           persist-credentials: false
       - name: Protected merge and same-artifact automatic promotion
         run: python3 .release-automation/scripts/fast_release.py promote
+      - name: Record production Sentry release
+        if: ${{ env.SENTRY_AUTH_TOKEN != '' }}
+        uses: getsentry/action-release@83a53cd388fe80bdcb17f99958e3639774b6df01 # v3
+        with:
+          release: omcli@${{ needs.prepare.outputs.version }}
+          projects: omcli
+          environment: production
+          set_commits: auto
+          finalize: true
+          ignore_missing: true
+          ignore_empty: true

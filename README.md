@@ -195,7 +195,17 @@ environment、release 和稳定 fingerprint；Envelope 只在请求 URL 中使�
 Shell CLI 没有 source map；源码关联通过事件中的 `release=omcli@<版本>` 完成，发布流程
 使用同一版本号制作不可变制品。没有 `SENTRY_DSN` 时完全关闭网络上报。Ubuntu CI 负责
 POSIX shell 构建、语法检查和测试，现有 macOS runner 负责 Apple Silicon 原生 helper 的
-完整构建。
+完整构建。Beta 会在同一候选制品发布后把 `omcli@<版本>` 关联到候选提交并记录
+`staging` deploy，正式提升同一制品后记录 `production` deploy。CI 使用仓库 Secret
+`SENTRY_AUTH_TOKEN`，缺少该 Secret 时 Sentry 发布步骤安全跳过，不影响没有 Sentry
+凭据的构建。
+
+需要验证真实事件链路时，在安全注入 DSN 的 shell 中运行
+`SENTRY_DSN=<omcli 项目 DSN> ./scripts/sentry-smoke.sh`。它只发送一条合成错误事件，
+固定使用 `sentry-smoke` environment，不执行锁屏、Sidecar、磁盘扫描或设备连接。
+命令输出 `event_id` 后，在 Sentry 的 `omcli` 项目中按该 ID 搜索，并确认 environment
+为 `sentry-smoke`、release 为当前 `omcli@<版本>`。生产告警只匹配 `production`，
+不会被这条 smoke 事件触发。
 
 ## 许可证
 
