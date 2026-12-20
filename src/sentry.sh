@@ -100,7 +100,7 @@ omcli_sentry_dsn_endpoint() {
 
 omcli_sentry_event_id() {
   if [ -x /usr/bin/uuidgen ]; then
-    /usr/bin/uuidgen | /usr/bin/tr -d '-\n' | /usr/bin/tr '[:upper:]' '[:lower:]'
+    /usr/bin/uuidgen | /usr/bin/tr -d '\n-' | /usr/bin/tr '[:upper:]' '[:lower:]'
   else
     printf '%s-%s-%s' "$(/bin/date +%s)" "$$" "${RANDOM:-0}" | /usr/bin/shasum | /usr/bin/awk '{print substr($1, 1, 32)}'
   fi
