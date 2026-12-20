@@ -167,10 +167,17 @@ jobs:
           ref: ddeb36362b5336f33ca94788884d78d1847ce7c2
           path: .release-automation
           persist-credentials: false
+      - name: Prepare isolated Beta artifact directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_directory="$RUNNER_TEMP/omcli-beta-artifact"
+          mkdir -p "$artifact_directory"
+          echo "RELEASE_DIRECTORY=$artifact_directory" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: candidate-${{ github.run_id }}
-          path: dist
+          path: ${{ runner.temp }}/omcli-beta-artifact
       - name: Publish installable Beta without waiting for quality jobs
         run: python3 .release-automation/scripts/fast_release.py beta
       - name: Associate staging Sentry release
